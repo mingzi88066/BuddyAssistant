@@ -1,0 +1,13 @@
+name: Test Mac Runners
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "runner label"
+        required: true
+        default: "macos-latest"
+jobs:
+  hello:
+    runs-on: ${{ github.event.inputs.runner }}
+    steps:
+      - run: echo "mac runner ${{ github.event.inputs.runner }} works"
