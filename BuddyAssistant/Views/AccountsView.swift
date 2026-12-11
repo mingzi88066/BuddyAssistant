@@ -60,6 +60,7 @@ struct AccountsView: View {
 
 struct AccountRow: View {
     @EnvironmentObject var accounts: AccountStore
+    @EnvironmentObject var settings: SettingsStore
     let account: WBAccount
     let onRelogin: () -> Void
 
@@ -67,6 +68,7 @@ struct AccountRow: View {
     @State private var showTokenSheet = false
     @State private var manualToken = ""
     @State private var tokenError: String?
+    @State private var verifyingToken = false
 
     private var state: LoginState { accounts.loginStates[account.id] ?? .unknown }
 
@@ -138,25 +140,43 @@ struct AccountRow: View {
         }
         .alert("粘贴 accessToken", isPresented: $showTokenSheet) {
             TextField("eyJhbGci...", text: $manualToken)
-            Button("保存") {
-                do {
-                    try accounts.confirmManualToken(manualToken, for: account.id)
-                    manualToken = ""
-                } catch {
-                    tokenError = error.localizedDescription
-                }
+            Button("保存并验证") {
+                verifyingToken = true
+                Task { await saveManualToken() }
             }
             Button("取消", role: .cancel) { manualToken = "" }
         } message: {
-            Text("粘贴该账号的 accessToken (JWT 形态)。适用于网页登录未能自动捕获凭据的情况。")
+            Text("粘贴该账号的 accessToken (JWT 形态)。保存前会调用签到接口验证, 验证通过才标记已登录。")
         }
-        .alert("Token 无效", isPresented: .init(
+        .alert("Token 校验未通过", isPresented: .init(
             get: { tokenError != nil },
             set: { if !$0 { tokenError = nil } }
         )) {
             Button("好的", role: .cancel) {}
         } message: {
             Text(tokenError ?? "")
+        }
+    }
+
+    private func saveManualToken() async {
+        defer { verifyingToken = false }
+        let token = manualToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard SessionVault.looksLikeToken(token) else {
+            tokenError = "格式无效: 应为 eyJ 开头、含两个点的 JWT 字符串。"
+            return
+        }
+        do {
+            try SessionVault.shared.saveToken(token, for: account.id)
+            let check = await RewardService.shared.verifyCredential(
+                accountId: account.id, mode: .token, config: settings.endpoints)
+            if check.ok {
+                accounts.finishLogin(for: account.id, verified: true)
+                manualToken = ""
+            } else {
+                tokenError = "HTTP \(check.httpStatus): \(check.message ?? "签到接口拒绝了该 Token, 请确认 Token 来自 codebuddy.cn 且未过期。")"
+            }
+        } catch {
+            tokenError = error.localizedDescription
         }
     }
 }

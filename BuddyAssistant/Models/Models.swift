@@ -77,6 +77,7 @@ struct RewardSnapshot: Codable {
     var message: String?
     var rawJSON: String          // 平台原始返回, 便于人工核对
     var httpStatus: Int
+    var businessCode: Int? = nil // 平台业务码 (code 字段)
 
     var isSessionInvalid: Bool { httpStatus == 401 || httpStatus == 403 }
 

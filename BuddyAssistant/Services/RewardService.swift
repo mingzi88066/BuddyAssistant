@@ -123,13 +123,62 @@ final class RewardService {
         }
     }
 
-    // MARK: - 凭据
+    // MARK: - 凭据与验证
+
+    enum AuthMode: String {
+        case token  // 仅 Authorization: Bearer
+        case cookie // 仅 Cookie 头
+        case both   // 两者都带 (默认)
+    }
 
     private func credentials(for accountId: UUID) -> (String?, String?)? {
-        let token = SessionVault.shared.bearerToken(for: accountId)
-        let cookie = SessionVault.shared.cookieHeader(for: accountId)
-        guard token != nil || cookie != nil else { return nil }
-        return (token, cookie)
+        let vault = SessionVault.shared
+        let mode = AuthMode(rawValue: vault.authMode(for: accountId)) ?? .both
+        let token = vault.bearerToken(for: accountId)
+        let cookie = vault.cookieHeader(for: accountId)
+        switch mode {
+        case .token: return token != nil ? (token, nil) : nil
+        case .cookie: return cookie != nil ? (nil, cookie) : nil
+        case .both: return (token, cookie)
+        }
+    }
+
+    struct CredentialCheck {
+        var ok: Bool
+        var httpStatus: Int
+        var message: String?
+    }
+
+    /// 用指定类型的凭据调一次签到状态接口, 判定凭据是否真实可用。
+    /// 登录保存 / 手动粘贴 Token 前必须验证, 避免存入无效凭据 (HTTP 401 那种情况)。
+    func verifyCredential(accountId: UUID, mode: AuthMode, config: EndpointConfig) async -> CredentialCheck {
+        guard !config.rewardStatusPath.isEmpty else {
+            return CredentialCheck(ok: false, httpStatus: 0, message: "未配置状态接口")
+        }
+        let vault = SessionVault.shared
+        let token = mode != .cookie ? vault.bearerToken(for: accountId) : nil
+        let cookie = mode != .token ? vault.cookieHeader(for: accountId) : nil
+        guard token != nil || cookie != nil else {
+            return CredentialCheck(ok: false, httpStatus: 0, message: "无凭据")
+        }
+        do {
+            let resp = try await APIClient.shared.request(
+                method: config.rewardStatusMethod,
+                baseURL: config.baseURL,
+                path: config.rewardStatusPath,
+                authToken: token,
+                cookieHeader: cookie,
+                extraHeaders: config.extraHeaders(),
+                jsonBody: [:]
+            )
+            let snap = Self.interpretCheckin(resp)
+            let ok = snap.businessCode == 0
+                || snap.businessCode == Self.codeAlreadyCheckedIn
+                || snap.todayCheckedIn != nil
+            return CredentialCheck(ok: ok, httpStatus: resp.httpStatus, message: snap.message)
+        } catch {
+            return CredentialCheck(ok: false, httpStatus: 0, message: error.localizedDescription)
+        }
     }
 
     // MARK: - 解析: 签到状态
@@ -151,6 +200,7 @@ final class RewardService {
         }
 
         let code = JSONExplorer.asInt(JSONExplorer.find(root, names: ["code", "ret"]))
+        s.businessCode = code
         let msg = JSONExplorer.asString(JSONExplorer.find(root, names: ["msg", "message"]))
         let data = JSONExplorer.find(root, names: ["data"]) as? [String: Any]
         fillDataFields(data, into: &s)

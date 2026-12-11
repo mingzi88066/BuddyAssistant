@@ -86,6 +86,11 @@ struct SettingsView: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
 
+            TextField("备用授权站点 (每行一个, 登录验证时自动依次提取)", text: $settings.endpoints.alternateAuthOriginsRaw)
+                .keyboardType(.URL)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+
             TextField("旅行接口域名", text: $settings.endpoints.travelBaseURL)
                 .keyboardType(.URL)
                 .autocorrectionDisabled()

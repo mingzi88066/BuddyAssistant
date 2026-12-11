@@ -69,15 +69,31 @@ final class SessionVault {
         KeychainService.delete(account: cookieKey(accountId))
     }
 
-    // MARK: - 网页登录收割
+    // MARK: - 认证模式 (验证通过的凭据类型)
 
-    /// 从 WKWebView 收割凭据并按账号保存。
-    /// 1) 用 JS 读取 localStorage, 自动识别 accessToken (JWT 形态优先)
-    /// 2) 收割全部 Cookie
-    func harvestFromWebView(for accountId: UUID) async throws {
-        var captured: String?
+    func saveAuthMode(_ mode: String, for accountId: UUID) {
+        if let data = mode.data(using: .utf8) {
+            try? KeychainService.save(data, account: "authmode.\(accountId.uuidString)")
+        }
+    }
 
-        // 尝试从 localStorage 提取 token
+    func authMode(for accountId: UUID) -> String {
+        guard let data = KeychainService.load(account: "authmode.\(accountId.uuidString)") else { return "both" }
+        return String(data: data, encoding: .utf8) ?? "both"
+    }
+
+    // MARK: - 保存验证通过的凭据
+
+    func saveCredential(token: String?, cookies: [HTTPCookie], authMode: String, for accountId: UUID) throws {
+        if let token { try saveToken(token, for: accountId) }
+        if !cookies.isEmpty { try saveCookies(cookies, for: accountId) }
+        saveAuthMode(authMode, for: accountId)
+    }
+
+    // MARK: - 网页登录提取 (提取与保存分离: 提取后先验证, 通过才保存)
+
+    /// 从当前页面 localStorage 提取 accessToken (JWT), 不保存
+    func harvestTokenFromCurrentPage() async -> String? {
         let js = """
         (function(){
             var out = {};
@@ -88,19 +104,17 @@ final class SessionVault {
             return JSON.stringify(out);
         })()
         """
-        if let raw = await evaluateJS(js), let json = raw.data(using: .utf8),
-           let dict = try? JSONSerialization.jsonObject(with: json) as? [String: Any] {
-            captured = Self.findToken(in: dict)
+        guard let raw = await evaluateJS(js),
+              let json = raw.data(using: .utf8),
+              let dict = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else {
+            return nil
         }
+        return Self.findToken(in: dict)
+    }
 
-        // 收割 Cookie
-        let cookies = await webViewCookies()
-
-        guard captured != nil || !cookies.isEmpty else { throw VaultError.nothingCaptured }
-        if let token = captured {
-            try saveToken(token, for: accountId)
-        }
-        try saveCookies(cookies, for: accountId)
+    /// 当前 WebView 全部 Cookie (不保存)
+    func currentCookies() async -> [HTTPCookie] {
+        await webViewCookies()
     }
 
     /// 在扁平/嵌套结构里寻找 accessToken: 优先键名匹配, 其次 JWT 形态扫描

@@ -22,8 +22,8 @@ targets:
       path: BuddyAssistant/Info.plist
       properties:
         CFBundleDisplayName: Buddy助手
-        CFBundleShortVersionString: "1.0.0"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "1.1.0"
+        CFBundleVersion: "2"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

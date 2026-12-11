@@ -113,11 +113,12 @@ final class AutoClaimEngine: ObservableObject {
 
         if before.isSessionInvalid {
             accounts.setLoginState(.expired, for: account.id)
-            progress[account.id] = .init(phase: .failed, message: "登录失效, 请重新登录")
+            let hint = "登录态失效 (HTTP \(before.httpStatus))。请: 1) 账号页左滑→重登 (登录时自动验证凭据); 2) 或左滑→Token 手动粘贴 accessToken。"
+            progress[account.id] = .init(phase: .failed, message: hint)
             await record(account, kind: .checkin, outcome: .notLoggedIn, summary: nil,
-                         reason: "登录失效, 请重新登录", httpStatus: before.httpStatus,
+                         reason: hint, httpStatus: before.httpStatus,
                          raw: before.rawJSON, source: source)
-            await notify(account.displayName, outcome: .notLoggedIn, message: "登录失效, 请重新登录")
+            await notify(account.displayName, outcome: .notLoggedIn, message: "登录失效, 请重新登录或粘贴 Token")
             return
         }
 

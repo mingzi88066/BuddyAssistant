@@ -62,23 +62,10 @@ final class AccountStore: ObservableObject {
         return account
     }
 
-    /// 网页登录完成后调用: 收割凭据入 Keychain, 标记已登录并设为当前账号
-    func confirmWebLogin(for accountId: UUID) async throws {
-        try await SessionVault.shared.harvestFromWebView(for: accountId)
-        loginStates[accountId] = .loggedIn
-        currentAccountId = accountId
-        persist()
-    }
-
-    /// 手动粘贴 Token 登录
-    func confirmManualToken(_ token: String, for accountId: UUID) throws {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard SessionVault.looksLikeToken(trimmed) else {
-            throw AccountStoreError.invalidToken
-        }
-        try SessionVault.shared.saveToken(trimmed, for: accountId)
-        loginStates[accountId] = .loggedIn
-        currentAccountId = accountId
+    /// 登录流程收尾: 凭据已由 LoginWebView 验证并保存, 这里只更新状态
+    func finishLogin(for accountId: UUID, verified: Bool) {
+        loginStates[accountId] = verified ? .loggedIn : .unknown
+        if verified { currentAccountId = accountId }
         persist()
     }
 

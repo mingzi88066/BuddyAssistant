@@ -18,6 +18,8 @@ struct EndpointConfig: Codable, Equatable {
     var travelStatusPath: String
     var travelClaimPath: String
     var travelDepartPath: String
+    /// 备用授权站点: 登录页验证失败时自动跳这些站点提取 accessToken, 每行一个
+    var alternateAuthOriginsRaw: String
     /// 附加请求头, 每行一条 "Key: Value"
     var extraHeadersRaw: String
 
@@ -45,6 +47,7 @@ struct EndpointConfig: Codable, Equatable {
         travelStatusPath: "/activity/growth/buddy/travel/status",
         travelClaimPath: "/activity/growth/buddy/travel/claim",
         travelDepartPath: "/activity/growth/buddy/travel/depart",
+        alternateAuthOriginsRaw: "https://www.codebuddy.cn\nhttps://copilot.tencent.com",
         extraHeadersRaw: ""
     )
 }
