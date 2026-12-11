@@ -1,0 +1,48 @@
+name: BuddyAssistant
+options:
+  bundleIdPrefix: com.buddyassistant
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_STYLE: Automatic
+    # 构建时在 Xcode 中选择自己的 Team, 或在此填入 Team ID
+    DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  BuddyAssistant:
+    type: application
+    platform: iOS
+    sources:
+      - path: BuddyAssistant
+    info:
+      path: BuddyAssistant/Info.plist
+      properties:
+        CFBundleDisplayName: Buddy助手
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # 后台刷新任务标识 (BGAppRefreshTask)
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.buddyassistant.autoclaim.refresh
+        UIBackgroundModes:
+          - fetch
+        ITSAppUsesNonExemptEncryption: false
+schemes:
+  BuddyAssistant:
+    build:
+      targets:
+        BuddyAssistant: all
+    run:
+      config: Debug
+    archive:
+      config: Release
