@@ -73,7 +73,12 @@ final class AccountStore: ObservableObject {
     func switchAccount(to id: UUID) async {
         guard accounts.contains(where: { $0.id == id }) else { return }
         if let cur = currentAccountId, loginStates[cur] == .loggedIn {
-            try? await SessionVault.shared.harvestFromWebView(for: cur)
+            // 保存当前网页会话 (提取后按既有 authMode 保存)
+            let token = await SessionVault.shared.harvestTokenFromCurrentPage()
+            let cookies = await SessionVault.shared.currentCookies()
+            try? SessionVault.shared.saveCredential(
+                token: token, cookies: cookies,
+                authMode: SessionVault.shared.authMode(for: cur), for: cur)
         }
         currentAccountId = id
         await SessionVault.shared.restoreWebViewSession(for: id)
