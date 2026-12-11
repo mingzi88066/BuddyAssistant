@@ -51,7 +51,11 @@ final class SessionVault {
         guard let data = KeychainService.load(account: cookieKey(accountId)),
               let raw = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [[String: Any]]
         else { return [] }
-        return raw.compactMap { HTTPCookie(properties: $0) }
+        return raw.compactMap { props in
+            var dict: [HTTPCookiePropertyKey: Any] = [:]
+            for (k, v) in props { dict[HTTPCookiePropertyKey(k)] = v }
+            return HTTPCookie(properties: dict)
+        }
     }
 
     func cookieHeader(for accountId: UUID) -> String? {

@@ -48,7 +48,7 @@ struct SettingsView: View {
         }
         .onChange(of: settings.autoClaimEnabled) { enabled in
             if enabled {
-                Task { _ = await NotificationService.requestAuthorization() }
+                Task { _ = await NotificationService.shared.requestAuthorization() }
             }
         }
     }
@@ -60,7 +60,7 @@ struct SettingsView: View {
             Toggle("领取结果通知", isOn: $settings.notificationsEnabled)
                 .onChange(of: settings.notificationsEnabled) { enabled in
                     if enabled {
-                        Task { _ = await NotificationService.requestAuthorization() }
+                        Task { _ = await NotificationService.shared.requestAuthorization() }
                     }
                 }
         }
@@ -72,37 +72,37 @@ struct SettingsView: View {
         Section {
             TextField("签到接口域名", text: $settings.endpoints.baseURL)
                 .keyboardType(.URL)
-                .textInputAutocorrectionDisabled()
-                .autocapitalization(.none)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
             TextField("签到状态查询路径", text: $settings.endpoints.rewardStatusPath)
-                .textInputAutocorrectionDisabled()
-                .autocapitalization(.none)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
             TextField("领取签到路径", text: $settings.endpoints.claimPath)
-                .textInputAutocorrectionDisabled()
-                .autocapitalization(.none)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
 
             TextField("网页登录起始页", text: $settings.endpoints.loginURL)
                 .keyboardType(.URL)
-                .textInputAutocorrectionDisabled()
-                .autocapitalization(.none)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
 
             TextField("旅行接口域名", text: $settings.endpoints.travelBaseURL)
                 .keyboardType(.URL)
-                .textInputAutocorrectionDisabled()
-                .autocapitalization(.none)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
             TextField("旅行状态路径", text: $settings.endpoints.travelStatusPath)
-                .textInputAutocorrectionDisabled()
-                .autocapitalization(.none)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
             TextField("旅行领取路径", text: $settings.endpoints.travelClaimPath)
-                .textInputAutocorrectionDisabled()
-                .autocapitalization(.none)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
             TextField("旅行派遣路径", text: $settings.endpoints.travelDepartPath)
-                .textInputAutocorrectionDisabled()
-                .autocapitalization(.none)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
 
             TextField("附加请求头 (每行一条 \"Key: Value\")", text: $settings.endpoints.extraHeadersRaw)
-                .textInputAutocorrectionDisabled()
-                .autocapitalization(.none)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
         } header: {
             Text("接口配置 (已预填社区实测端点)")
         } footer: {

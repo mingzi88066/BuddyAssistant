@@ -15,7 +15,7 @@ final class LoginWebViewHolder: ObservableObject {
     func loadIfNeeded(_ url: URL) {
         guard !didLoadInitial else { return }
         didLoadInitial = true
-        sharedWebView.load(URLRequest(url: url))
+        Self.sharedWebView.load(URLRequest(url: url))
     }
 }
 
