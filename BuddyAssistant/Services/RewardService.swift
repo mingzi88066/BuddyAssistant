@@ -27,7 +27,7 @@ final class RewardService {
                                   streakDays: nil, balance: nil, confidence: .unknown,
                                   message: "未配置签到状态接口", rawJSON: "", httpStatus: 0)
         }
-        guard let (token, cookie) = credentials(for: accountId) else {
+        guard let cred = credentials(for: accountId) else {
             return RewardSnapshot(fetchedAt: Date(), canClaim: nil, todayCheckedIn: nil,
                                   streakDays: nil, balance: nil, confidence: .unknown,
                                   message: "无登录凭据, 请先登录该账号", rawJSON: "", httpStatus: 0)
@@ -37,8 +37,9 @@ final class RewardService {
                 method: config.rewardStatusMethod,
                 baseURL: config.baseURL,
                 path: config.rewardStatusPath,
-                authToken: token,
-                cookieHeader: cookie,
+                authToken: cred.token,
+                cookieHeader: cred.cookie,
+                userId: cred.uid,
                 extraHeaders: config.extraHeaders(),
                 jsonBody: [:]
             )
@@ -56,7 +57,7 @@ final class RewardService {
         guard !config.claimPath.isEmpty else {
             return ClaimResult(outcome: .failed, httpStatus: nil, rawJSON: "", message: "未配置领取接口")
         }
-        guard let (token, cookie) = credentials(for: accountId) else {
+        guard let cred = credentials(for: accountId) else {
             return ClaimResult(outcome: .notLoggedIn, httpStatus: nil, rawJSON: "", message: "无登录凭据, 请先登录")
         }
         do {
@@ -64,8 +65,9 @@ final class RewardService {
                 method: config.claimMethod,
                 baseURL: config.baseURL,
                 path: config.claimPath,
-                authToken: token,
-                cookieHeader: cookie,
+                authToken: cred.token,
+                cookieHeader: cred.cookie,
+                userId: cred.uid,
                 extraHeaders: config.extraHeaders(),
                 jsonBody: [:]
             )
@@ -82,14 +84,15 @@ final class RewardService {
         let empty = TravelSnapshot(fetchedAt: Date(), state: nil, dailyLimitReached: nil,
                                    message: nil, rawJSON: "", httpStatus: 0)
         guard !config.travelStatusPath.isEmpty,
-              let (token, cookie) = credentials(for: accountId) else { return empty }
+              let cred = credentials(for: accountId) else { return empty }
         do {
             let resp = try await APIClient.shared.request(
                 method: "POST",
                 baseURL: config.travelBaseURL,
                 path: config.travelStatusPath,
-                authToken: token,
-                cookieHeader: cookie,
+                authToken: cred.token,
+                cookieHeader: cred.cookie,
+                userId: cred.uid,
                 extraHeaders: config.extraHeaders(),
                 jsonBody: [:]
             )
@@ -103,7 +106,7 @@ final class RewardService {
 
     /// 通用旅行动作 (领取到达奖励 / 派出发)
     func travelAction(accountId: UUID, config: EndpointConfig, path: String) async -> ClaimResult {
-        guard !path.isEmpty, let (token, cookie) = credentials(for: accountId) else {
+        guard !path.isEmpty, let cred = credentials(for: accountId) else {
             return ClaimResult(outcome: .notLoggedIn, httpStatus: nil, rawJSON: "", message: "无登录凭据")
         }
         do {
@@ -111,8 +114,9 @@ final class RewardService {
                 method: "POST",
                 baseURL: config.travelBaseURL,
                 path: path,
-                authToken: token,
-                cookieHeader: cookie,
+                authToken: cred.token,
+                cookieHeader: cred.cookie,
+                userId: cred.uid,
                 extraHeaders: config.extraHeaders(),
                 jsonBody: [:]
             )
@@ -131,15 +135,16 @@ final class RewardService {
         case both   // 两者都带 (默认)
     }
 
-    private func credentials(for accountId: UUID) -> (String?, String?)? {
+    private func credentials(for accountId: UUID) -> (token: String?, cookie: String?, uid: String?)? {
         let vault = SessionVault.shared
         let mode = AuthMode(rawValue: vault.authMode(for: accountId)) ?? .both
         let token = vault.bearerToken(for: accountId)
         let cookie = vault.cookieHeader(for: accountId)
+        let uid = vault.userId(for: accountId)
         switch mode {
-        case .token: return token != nil ? (token, nil) : nil
-        case .cookie: return cookie != nil ? (nil, cookie) : nil
-        case .both: return (token, cookie)
+        case .token: return token != nil ? (token, nil, uid) : nil
+        case .cookie: return cookie != nil ? (nil, cookie, uid) : nil
+        case .both: return (token, cookie, uid)
         }
     }
 
@@ -158,6 +163,7 @@ final class RewardService {
         let vault = SessionVault.shared
         let token = mode != .cookie ? vault.bearerToken(for: accountId) : nil
         let cookie = mode != .token ? vault.cookieHeader(for: accountId) : nil
+        let uid = vault.userId(for: accountId)
         guard token != nil || cookie != nil else {
             return CredentialCheck(ok: false, httpStatus: 0, message: "无凭据")
         }
@@ -168,6 +174,7 @@ final class RewardService {
                 path: config.rewardStatusPath,
                 authToken: token,
                 cookieHeader: cookie,
+                userId: uid,
                 extraHeaders: config.extraHeaders(),
                 jsonBody: [:]
             )
@@ -191,7 +198,7 @@ final class RewardService {
 
         // 会话失效
         if resp.httpStatus == 401 || resp.httpStatus == 403 {
-            s.message = "登录态失效 (HTTP \(resp.httpStatus)), 请重新登录"
+            s.message = "登录态失效 (HTTP \(resp.httpStatus)), 请重新登录, 或左滑账号手动粘贴 accessToken 和用户 ID (uid)"
             return s
         }
         guard let root = JSONExplorer.parse(resp.data) else {

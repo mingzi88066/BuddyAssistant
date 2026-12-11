@@ -21,6 +21,7 @@ final class SessionVault {
 
     private func tokenKey(_ id: UUID) -> String { "token.\(id.uuidString)" }
     private func cookieKey(_ id: UUID) -> String { "cookies.\(id.uuidString)" }
+    private func userIdKey(_ id: UUID) -> String { "uid.\(id.uuidString)" }
 
     // MARK: - Token
 
@@ -32,6 +33,18 @@ final class SessionVault {
         guard let data = KeychainService.load(account: tokenKey(accountId)) else { return nil }
         let token = String(data: data, encoding: .utf8)
         return (token?.isEmpty == false) ? token : nil
+    }
+
+    // MARK: - 用户 ID (X-User-Id 请求头必需)
+
+    func saveUserId(_ uid: String, for accountId: UUID) throws {
+        try KeychainService.save(Data(uid.utf8), account: userIdKey(accountId))
+    }
+
+    func userId(for accountId: UUID) -> String? {
+        guard let data = KeychainService.load(account: userIdKey(accountId)) else { return nil }
+        let uid = String(data: data, encoding: .utf8)
+        return (uid?.isEmpty == false) ? uid : nil
     }
 
     func hasCredential(for accountId: UUID) -> Bool {
@@ -67,6 +80,7 @@ final class SessionVault {
     func deleteAll(for accountId: UUID) {
         KeychainService.delete(account: tokenKey(accountId))
         KeychainService.delete(account: cookieKey(accountId))
+        KeychainService.delete(account: userIdKey(accountId))
     }
 
     // MARK: - 认证模式 (验证通过的凭据类型)
@@ -84,16 +98,19 @@ final class SessionVault {
 
     // MARK: - 保存验证通过的凭据
 
-    func saveCredential(token: String?, cookies: [HTTPCookie], authMode: String, for accountId: UUID) throws {
+    func saveCredential(token: String?, cookies: [HTTPCookie], authMode: String,
+                        userId: String? = nil, for accountId: UUID) throws {
         if let token { try saveToken(token, for: accountId) }
         if !cookies.isEmpty { try saveCookies(cookies, for: accountId) }
+        if let userId { try saveUserId(userId, for: accountId) }
         saveAuthMode(authMode, for: accountId)
     }
 
     // MARK: - 网页登录提取 (提取与保存分离: 提取后先验证, 通过才保存)
 
-    /// 从当前页面 localStorage 提取 accessToken (JWT), 不保存
-    func harvestTokenFromCurrentPage() async -> String? {
+    /// 从当前页面 localStorage 提取 accessToken (JWT) 与用户 uid, 不保存。
+    /// 签到接口鉴权需要两个请求头: Authorization: Bearer <token> + X-User-Id: <uid>
+    func harvestCredentialsFromCurrentPage() async -> (token: String?, uid: String?) {
         let js = """
         (function(){
             var out = {};
@@ -107,9 +124,9 @@ final class SessionVault {
         guard let raw = await evaluateJS(js),
               let json = raw.data(using: .utf8),
               let dict = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else {
-            return nil
+            return (nil, nil)
         }
-        return Self.findToken(in: dict)
+        return (Self.findToken(in: dict), Self.findUserId(in: dict))
     }
 
     /// 当前 WebView 全部 Cookie (不保存)
@@ -141,6 +158,22 @@ final class SessionVault {
         // JWT 形态: header.payload.signature
         let parts = t.split(separator: ".")
         return parts.count == 3 && t.hasPrefix("eyJ")
+    }
+
+    /// 在扁平/嵌套结构里寻找用户 uid (X-User-Id 请求头的值)。
+    /// 键名匹配 uid/userId/user_id 等变体; 值为数字或短字符串。
+    static func findUserId(in root: Any) -> String? {
+        let keyNames = ["uid", "userId", "user_id", "userid", "userUID", "user_uid"]
+        var found: String?
+        JSONExplorer.walk(root) { key, value in
+            guard found == nil, let key else { return }
+            let k = key.lowercased()
+            guard keyNames.contains(where: { $0.lowercased() == k }) else { return }
+            if let s = JSONExplorer.asString(value), !s.isEmpty, s.count <= 128 { found = s }
+            else if let n = value as? Int { found = String(n) }
+            else if let n = value as? Double { found = String(Int(n)) }
+        }
+        return found
     }
 
     // MARK: - WebView 会话恢复 (账号切换)

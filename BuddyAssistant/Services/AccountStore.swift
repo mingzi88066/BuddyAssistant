@@ -74,11 +74,11 @@ final class AccountStore: ObservableObject {
         guard accounts.contains(where: { $0.id == id }) else { return }
         if let cur = currentAccountId, loginStates[cur] == .loggedIn {
             // 保存当前网页会话 (提取后按既有 authMode 保存)
-            let token = await SessionVault.shared.harvestTokenFromCurrentPage()
+            let creds = await SessionVault.shared.harvestCredentialsFromCurrentPage()
             let cookies = await SessionVault.shared.currentCookies()
             try? SessionVault.shared.saveCredential(
-                token: token, cookies: cookies,
-                authMode: SessionVault.shared.authMode(for: cur), for: cur)
+                token: creds.token, cookies: cookies, authMode: SessionVault.shared.authMode(for: cur),
+                userId: creds.uid, for: cur)
         }
         currentAccountId = id
         await SessionVault.shared.restoreWebViewSession(for: id)

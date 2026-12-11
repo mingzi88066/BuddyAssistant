@@ -67,6 +67,7 @@ struct AccountRow: View {
     @State private var showDeleteConfirm = false
     @State private var showTokenSheet = false
     @State private var manualToken = ""
+    @State private var manualUID = ""
     @State private var tokenError: String?
     @State private var verifyingToken = false
 
@@ -138,15 +139,19 @@ struct AccountRow: View {
         } message: {
             Text("将从 Keychain 中删除该账号的全部登录凭据。领取记录保留。")
         }
-        .alert("粘贴 accessToken", isPresented: $showTokenSheet) {
-            TextField("eyJhbGci...", text: $manualToken)
+        .alert("粘贴 accessToken 和用户 ID", isPresented: $showTokenSheet) {
+            TextField("accessToken: eyJhbGci...", text: $manualToken)
+            TextField("用户 ID (uid, 建议填写)", text: $manualUID)
             Button("保存并验证") {
                 verifyingToken = true
                 Task { await saveManualToken() }
             }
-            Button("取消", role: .cancel) { manualToken = "" }
+            Button("取消", role: .cancel) {
+                manualToken = ""
+                manualUID = ""
+            }
         } message: {
-            Text("粘贴该账号的 accessToken (JWT 形态)。保存前会调用签到接口验证, 验证通过才标记已登录。")
+            Text("签到接口鉴权需要 accessToken (JWT) 和用户 ID (uid) 两个凭据。电脑浏览器登录 codebuddy.cn 后 F12 → Application → Local Storage 可找到两者。保存前会调用签到接口验证, 通过才标记已登录。")
         }
         .alert("Token 校验未通过", isPresented: .init(
             get: { tokenError != nil },
@@ -165,15 +170,22 @@ struct AccountRow: View {
             tokenError = "格式无效: 应为 eyJ 开头、含两个点的 JWT 字符串。"
             return
         }
+        let uid = manualUID.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             try SessionVault.shared.saveToken(token, for: account.id)
+            if !uid.isEmpty { try SessionVault.shared.saveUserId(uid, for: account.id) }
             let check = await RewardService.shared.verifyCredential(
                 accountId: account.id, mode: .token, config: settings.endpoints)
             if check.ok {
                 accounts.finishLogin(for: account.id, verified: true)
                 manualToken = ""
+                manualUID = ""
             } else {
-                tokenError = "HTTP \(check.httpStatus): \(check.message ?? "签到接口拒绝了该 Token, 请确认 Token 来自 codebuddy.cn 且未过期。")"
+                var hint = "HTTP \(check.httpStatus): \(check.message ?? "签到接口拒绝了该 Token, 请确认 Token 来自 codebuddy.cn 且未过期。")"
+                if uid.isEmpty {
+                    hint += "\n\n提示: 接口可能还要求用户 ID (uid), 请一并粘贴后重试。"
+                }
+                tokenError = hint
             }
         } catch {
             tokenError = error.localizedDescription

@@ -144,20 +144,26 @@ struct LoginWebView: View {
         defer { saving = false }
 
         do {
-            // 1) 当前页面提取 Token / Cookie
+            // 1) 当前页面提取 Token / uid / Cookie
+            //    签到接口鉴权需要两个头: Authorization: Bearer <token> + X-User-Id: <uid>
             statusText = "正在提取当前页面凭据…"
-            let token = await SessionVault.shared.harvestTokenFromCurrentPage()
+            let creds = await SessionVault.shared.harvestCredentialsFromCurrentPage()
+            let token = creds.token
             let cookies = await SessionVault.shared.currentCookies()
+            if let uid = creds.uid {
+                try? SessionVault.shared.saveUserId(uid, for: account.id)
+            }
 
             // 2) 有 Token → 只用 Token 验证 (签到接口推荐方式)
             if let token {
                 try SessionVault.shared.saveToken(token, for: account.id)
-                statusText = "已提取 Token, 正在调用签到接口验证…"
+                statusText = "已提取 Token\(creds.uid != nil ? " 和用户 ID" : ""), 正在调用签到接口验证…"
                 let check = await RewardService.shared.verifyCredential(
                     accountId: account.id, mode: .token, config: settings.endpoints)
                 if check.ok {
                     try SessionVault.shared.saveCredential(
-                        token: token, cookies: cookies, authMode: "token", for: account.id)
+                        token: token, cookies: cookies, authMode: "token",
+                        userId: creds.uid, for: account.id)
                     accounts.finishLogin(for: account.id, verified: true)
                     onFinished(true)
                     return
@@ -182,14 +188,17 @@ struct LoginWebView: View {
             for origin in alternateOrigins {
                 statusText = "当前页面凭据无效, 正在检查 \(origin.host ?? "") …"
                 guard await holder.loadAndWait(origin) else { continue }
-                guard let altToken = await SessionVault.shared.harvestTokenFromCurrentPage() else { continue }
+                let alt = await SessionVault.shared.harvestCredentialsFromCurrentPage()
+                guard let altToken = alt.token else { continue }
                 try SessionVault.shared.saveToken(altToken, for: account.id)
+                if let uid = alt.uid { try? SessionVault.shared.saveUserId(uid, for: account.id) }
                 statusText = "在 \(origin.host ?? "") 提取到 Token, 正在验证…"
                 let check = await RewardService.shared.verifyCredential(
                     accountId: account.id, mode: .token, config: settings.endpoints)
                 if check.ok {
                     try SessionVault.shared.saveCredential(
-                        token: altToken, cookies: cookies, authMode: "token", for: account.id)
+                        token: altToken, cookies: cookies, authMode: "token",
+                        userId: alt.uid, for: account.id)
                     accounts.finishLogin(for: account.id, verified: true)
                     onFinished(true)
                     return
@@ -198,11 +207,13 @@ struct LoginWebView: View {
 
             // 5) 全部失败 → 给出可操作指引
             errorText = """
-            登录成功, 但未能拿到可通过签到接口验证的凭据 (网页会话与签到接口的凭据可能不是同一套)。
+            登录成功, 但未能拿到可通过签到接口验证的凭据。
+            签到接口需要 accessToken (JWT) 和用户 ID (uid) 两个凭据。
 
             可尝试:
-            1. 在浏览器里继续访问 www.codebuddy.cn 并登录, 再点「完成登录并保存」;
-            2. 在「账号」页左滑该账号 → 「Token」, 手动粘贴 accessToken (网页 F12 → Local Storage 中 eyJ 开头的字段)。
+            1. 在浏览器里访问 www.codebuddy.cn 并登录, 再点「完成登录并保存」;
+            2. 「账号」页左滑该账号 → 「Token」, 手动粘贴 accessToken 和 uid
+               (电脑浏览器登录后 F12 → Application → Local Storage, 找 eyJ 开头的字段和 uid/userId 字段)。
             """
         } catch {
             errorText = error.localizedDescription

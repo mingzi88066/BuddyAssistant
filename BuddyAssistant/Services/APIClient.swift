@@ -42,6 +42,7 @@ final class APIClient {
                  path: String,
                  authToken: String?,
                  cookieHeader: String?,
+                 userId: String? = nil,
                  extraHeaders: [String: String] = [:],
                  jsonBody: [String: Any]? = nil) async throws -> Response {
         var base = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -60,6 +61,10 @@ final class APIClient {
         }
         if let authToken, !authToken.isEmpty {
             req.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        }
+        // 社区实测: 签到接口鉴权需要同时携带用户 ID 请求头
+        if let userId, !userId.isEmpty {
+            req.setValue(userId, forHTTPHeaderField: "X-User-Id")
         }
         if let cookieHeader, !cookieHeader.isEmpty {
             req.setValue(cookieHeader, forHTTPHeaderField: "Cookie")

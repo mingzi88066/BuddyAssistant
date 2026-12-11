@@ -18,6 +18,7 @@
 ```
 POST https://www.codebuddy.cn/v2/billing/meter/checkin-activity-status
 Authorization: Bearer <accessToken>
+X-User-Id: <uid>            ← 必需! 多篇社区实测确认 (2026-12 修订)
 Content-Type: application/json
 Body: {}
 ```
@@ -32,6 +33,7 @@ Body: {}
 ```
 POST https://www.codebuddy.cn/v2/billing/meter/daily-checkin
 Authorization: Bearer <accessToken>
+X-User-Id: <uid>            ← 必需!
 Body: {}
 ```
 
