@@ -1,0 +1,8 @@
+name: Test Ubuntu
+on:
+  workflow_dispatch:
+jobs:
+  hello:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "ubuntu works"
